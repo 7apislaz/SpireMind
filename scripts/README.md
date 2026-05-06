@@ -6,13 +6,22 @@
 
 새 PC에서는 먼저 로컬 게임 위치를 저장한다.
 
-```powershell
-node .\scripts\spiremind_setup.js
+```bash
+node scripts/spiremind_setup.js
 ```
 
 결과는 `config/local_setup.local.json`에 저장된다. 이 파일은 개인 경로를 담기 때문에 Git에 올리지 않는다.
 
 ## 빌드
+
+macOS/Linux:
+
+```bash
+chmod +x scripts/*.sh
+./scripts/build_mod.sh
+```
+
+Windows PowerShell:
 
 ```powershell
 .\scripts\build_mod.ps1
@@ -22,6 +31,16 @@ node .\scripts\spiremind_setup.js
 
 ## 배포
 
+macOS/Linux:
+
+```bash
+./scripts/deploy_mod.sh --mods-dir "/path/to/SlayTheSpire2.app/Contents/MacOS/mods"
+```
+
+macOS에서는 STS2가 `.app` 패키지 내부의 `Contents/MacOS/mods`를 보는 사례가 확인되어, `local_setup.local.json`의 `exe_path`가 `.app`이면 이 위치를 자동으로 사용한다.
+
+Windows PowerShell:
+
 ```powershell
 .\scripts\deploy_mod.ps1 -ModsDir "C:\path\to\Slay the Spire 2\mods"
 ```
@@ -29,6 +48,20 @@ node .\scripts\spiremind_setup.js
 `src/SpireMindMod/SpireMind.Local.props`에 `Sts2ModsDir`를 설정하면 `-ModsDir`를 생략할 수 있다.
 
 `SpireMind.pck`가 필요한 모드 로더라면 Godot에서 만든 산출물을 `-PckPath`로 넘긴다. 이 저장소에는 STS2 원본 파일이나 로컬 pck 산출물을 커밋하지 않는다.
+
+## macOS 게임 실행
+
+STS2는 Steam URI로 실행하는 방식을 권장한다.
+
+```bash
+./scripts/launch_game_macos.sh
+```
+
+직접 `.app`을 열어야 하는 확인에는 다음처럼 실행한다.
+
+```bash
+./scripts/launch_game_macos.sh --launch-mode Exe --exe-path "$HOME/Library/Application Support/Steam/steamapps/common/Slay the Spire 2/Slay the Spire 2.app"
+```
 
 ## R2/R3 런타임 반자동 검사
 
