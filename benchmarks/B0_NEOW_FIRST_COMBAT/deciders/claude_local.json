@@ -1,0 +1,13 @@
+{
+  "decider_id": "claude_local",
+  "decision_backend": "command",
+  "model": "sonnet",
+  "command": "node",
+  "command_args": [
+    "scripts/claude_decider.js",
+    "--model",
+    "sonnet"
+  ],
+  "prompt_version": "current",
+  "notes": "Claude CLI decider. claude auth로 인증된 상태여야 합니다."
+}

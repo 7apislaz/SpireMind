@@ -620,7 +620,19 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error.stack || error.message || String(error)}\n`);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error.stack || error.message || String(error)}\n`);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  buildCodexPrompt,
+  compactRequest,
+  createResponseSchema,
+  extractJsonObject,
+  normalizeDecision,
+  readStdin,
+  safeJsonParse
+};

@@ -10,6 +10,7 @@
 - [bridge_architecture.md](./bridge_architecture.md): STS2 모드, 로컬 HTTP 브리지, MCP 프록시의 역할
 - [decision_loop.md](./decision_loop.md): 상태 관측, LLM 판단, 행동 제출, 결과 대기 흐름
 - [codex_decider.md](./codex_decider.md): Codex 기반 판단기 연결 방식
+- [claude_decider.md](./claude_decider.md): Claude CLI 기반 판단기 연결 방식
 - [run_memory_logging.md](./run_memory_logging.md): 런 로그, 판단 기록, 메모리 요약 설계
 - [game_launch_guide.md](./game_launch_guide.md): STS2 실행과 로컬 점검 절차
 - [session_handoff.md](./session_handoff.md): 현재 세션의 구현 상태와 다음 작업 인수인계
