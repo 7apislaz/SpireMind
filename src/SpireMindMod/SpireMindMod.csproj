@@ -13,7 +13,7 @@
   <Import Project="SpireMind.Local.props" Condition="Exists('SpireMind.Local.props')" />
 
   <PropertyGroup>
-    <GodotSharpAssemblyPath Condition="'$(GodotSharpAssemblyPath)' == '' and '$(Sts2GameDataPath)' != ''">$(Sts2GameDataPath)\GodotSharp.dll</GodotSharpAssemblyPath>
+    <GodotSharpAssemblyPath Condition="'$(GodotSharpAssemblyPath)' == '' and '$(Sts2GameDataPath)' != ''">$(Sts2GameDataPath)/GodotSharp.dll</GodotSharpAssemblyPath>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(Sts2AssemblyPath)' != '' and Exists('$(Sts2AssemblyPath)')">
