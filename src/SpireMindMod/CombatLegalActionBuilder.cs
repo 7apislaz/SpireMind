@@ -84,7 +84,9 @@ internal static class CombatLegalActionBuilder
 
                 string suffix = ContainsAny(targetType, "AllEnemies")
                     ? "all_enemies"
-                    : "no_target";
+                    : ContainsAny(targetType, "RandomEnemy")
+                        ? "random_enemy"
+                        : "no_target";
                 actions.Add(CreatePlayCardAction(
                     $"play_{cardInstanceId}_{suffix}",
                     card,
@@ -472,7 +474,7 @@ internal static class CombatLegalActionBuilder
 
     private static bool CardRequiresEnemyTarget(Dictionary<string, object?> card, string? targetType)
     {
-        if (ContainsAny(targetType, "AllEnemies", "None", "Self", "Player"))
+        if (ContainsAny(targetType, "AllEnemies", "RandomEnemy", "None", "Self", "Player"))
         {
             return false;
         }
