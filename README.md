@@ -6,12 +6,28 @@ SpireMind는 Slay the Spire 2를 LLM 에이전트가 플레이하고, 그 판단
 
 ## 빠른 시작
 
+이 프로젝트는 macOS/Linux와 Windows 모두에서 동작합니다. OS별로 사용하는 스크립트가 다릅니다.
+
+| 작업 | macOS / Linux | Windows |
+| --- | --- | --- |
+| 빌드 | `scripts/build_mod.sh` | `scripts\build_mod.ps1` |
+| 배포 | `scripts/deploy_mod.sh` | `scripts\deploy_mod.ps1` |
+| 게임 실행 | `scripts/launch_game_macos.sh` | `Start-Process "steam://rungameid/2868840"` |
+| 런타임 점검 | (현재 미제공, Windows의 `.ps1`을 참고) | `scripts\runtime_smoke_check.ps1` |
+| 벤치마크 / TUI / 셋업 | `node scripts/...` (cross-platform) | `node scripts\...` (cross-platform) |
+
+**macOS / Linux 한정**: 처음 한 번 실행 권한을 부여합니다.
+
+```bash
+chmod +x scripts/*.sh
+```
+
 ### 1. 초기 로컬 세팅
 
 처음 사용하는 PC에서는 게임 설치 위치를 저장합니다.
 
-```powershell
-node .\scripts\spiremind_setup.js
+```bash
+node scripts/spiremind_setup.js
 ```
 
 `spiremind_setup.js`는 대화형 CLI입니다. PC마다 달라지는 게임 설치 위치와 모드 폴더를 사용자가 직접 확인하도록 질문에 답하는 방식으로 진행합니다.
@@ -20,8 +36,8 @@ node .\scripts\spiremind_setup.js
 
 세팅이 끝나면 다음 명령으로 빌드와 실행에 필요한 경로를 먼저 확인합니다.
 
-```powershell
-node .\scripts\spiremind_setup.js --check
+```bash
+node scripts/spiremind_setup.js --check
 ```
 
 모든 항목이 `PASS`이면 빌드로 넘어갑니다. `FAIL`이 있으면 출력된 “다음 행동”을 먼저 처리합니다.
@@ -30,33 +46,65 @@ node .\scripts\spiremind_setup.js --check
 
 ### 2. 빌드
 
+**macOS / Linux**
+
+```bash
+./scripts/build_mod.sh
+```
+
+**Windows (PowerShell)**
+
 ```powershell
 .\scripts\build_mod.ps1
 ```
 
-또는 직접 빌드할 수 있습니다.
+OS와 무관하게 직접 `dotnet`으로도 빌드할 수 있습니다.
 
-```powershell
-dotnet build .\src\SpireMindMod\SpireMindMod.csproj
+```bash
+dotnet build src/SpireMindMod/SpireMindMod.csproj
 ```
 
 ### 3. 배포
 
-```powershell
-.\scripts\deploy_mod.ps1
+배포 위치는 `config/local_setup.local.json`의 `sts2.mods_dir`에서 읽습니다. 필요하면 `--mods-dir`(또는 `-ModsDir`)로 덮어쓸 수 있습니다.
+
+**macOS / Linux**
+
+```bash
+./scripts/deploy_mod.sh
+# 또는
+./scripts/deploy_mod.sh --mods-dir "<내 STS2 mods 폴더>"
 ```
 
-배포 위치는 `config/local_setup.local.json`의 `sts2.mods_dir`에서 읽습니다. 필요하면 `.\scripts\deploy_mod.ps1 -ModsDir "<내 STS2 mods 폴더>"`처럼 직접 덮어쓸 수 있습니다.
+macOS의 STS2는 일반 게임 폴더가 아니라 `.app` 패키지 내부의 `Contents/MacOS/mods`에서 모드를 찾는 사례가 확인되어, `deploy_mod.sh`는 macOS에서 이 위치를 우선 사용합니다.
+
+**Windows (PowerShell)**
+
+```powershell
+.\scripts\deploy_mod.ps1
+# 또는
+.\scripts\deploy_mod.ps1 -ModsDir "C:\Path\To\STS2\mods"
+```
 
 ### 4. 런타임 점검
 
 게임은 반드시 Steam URI로 실행해야 합니다. `SlayTheSpire2.exe`를 직접 실행하면 STS2 클라이언트가 실행을 막을 수 있습니다.
 
+**macOS**
+
+```bash
+./scripts/launch_game_macos.sh
+```
+
+**Windows (PowerShell)**
+
 ```powershell
 Start-Process "steam://rungameid/2868840"
 ```
 
-게임과 브리지를 띄운 뒤 상태 export와 브리지 연결을 확인합니다.
+게임과 브리지를 띄운 뒤 상태 export와 브리지 연결을 확인합니다. 현재 런타임 스모크 체크 스크립트는 Windows(`.ps1`)에서만 직접 제공되며, macOS/Linux에서는 같은 작업을 `node scripts/run_benchmark.js --preflight`(아래 “벤치마크 실행” 섹션 참고)로 대체할 수 있습니다.
+
+**Windows (PowerShell)**
 
 ```powershell
 .\scripts\runtime_smoke_check.ps1 -StartBridge -AllowNonCombatState -CheckSeconds 30 -PollSeconds 1
@@ -111,7 +159,19 @@ LLM은 게임 객체를 직접 조작하지 않습니다. 항상 `legal_actions`
 
 ## 벤치마크 실행
 
-벤치마크를 실제로 실행하기 전에 현재 상태를 먼저 점검합니다.
+벤치마크를 실제로 실행하기 전에 현재 상태를 먼저 점검합니다. `node` 명령은 OS 무관이며, 줄 연속 문자만 다릅니다(macOS/Linux는 `\`, Windows PowerShell은 `` ` ``).
+
+**macOS / Linux**
+
+```bash
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B0_NEOW_FIRST_COMBAT \
+  --decider llm_current \
+  --seed seed_0001 \
+  --preflight
+```
+
+**Windows (PowerShell)**
 
 ```powershell
 node .\scripts\run_benchmark.js `
@@ -127,6 +187,19 @@ node .\scripts\run_benchmark.js `
 
 니오우 선택부터 첫 전투 종료까지 확인하는 짧은 테스트입니다. 관측, 행동 제출, 결과 대기, 로그 기록이 안정적인지 봅니다.
 
+**macOS / Linux**
+
+```bash
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B0_NEOW_FIRST_COMBAT \
+  --decider llm_current \
+  --seed seed_0001 \
+  --repeat-index 1 \
+  --bridge-url http://127.0.0.1:17832
+```
+
+**Windows (PowerShell)**
+
 ```powershell
 node .\scripts\run_benchmark.js `
   --benchmark-dir .\benchmarks\B0_NEOW_FIRST_COMBAT `
@@ -139,6 +212,20 @@ node .\scripts\run_benchmark.js `
 ### B1: 단일 런
 
 같은 고정 시드에서 한 런을 가능한 한 멀리 진행합니다. 1막으로 제한하지 않습니다. 종료 조건은 `game_over`, `run_finished`, 또는 최대 판단 횟수입니다.
+
+**macOS / Linux**
+
+```bash
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B1_FULL_RUN \
+  --decider llm_current \
+  --seed seed_0001 \
+  --repeat-index 1 \
+  --bridge-url http://127.0.0.1:17832 \
+  --max-runtime-ms 3600000
+```
+
+**Windows (PowerShell)**
 
 ```powershell
 node .\scripts\run_benchmark.js `
@@ -153,6 +240,24 @@ node .\scripts\run_benchmark.js `
 ### B2: handoff N회 반복
 
 같은 시드를 정해진 횟수만큼 반복하되, 이전 런에서 생성된 `handoff.json`을 다음 런 판단 요청에 붙입니다.
+
+**macOS / Linux**
+
+```bash
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B2_HANDOFF_N_RUNS \
+  --decider llm_current \
+  --seed seed_0001 \
+  --repeat-index 1
+
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B2_HANDOFF_N_RUNS \
+  --decider llm_current \
+  --seed seed_0001 \
+  --repeat-index 2
+```
+
+**Windows (PowerShell)**
 
 ```powershell
 node .\scripts\run_benchmark.js `
@@ -174,6 +279,18 @@ node .\scripts\run_benchmark.js `
 
 같은 시드에서 handoff를 계속 이어 붙여 `run_finished`에 도달하거나 정한 중단 한도에 걸릴 때까지 반복합니다. B2가 고정 횟수 실험이라면, B3는 “반복 기회를 충분히 주면 클리어 전략으로 수렴하는가”를 봅니다.
 
+**macOS / Linux**
+
+```bash
+node ./scripts/run_benchmark.js \
+  --benchmark-dir ./benchmarks/B3_HANDOFF_UNTIL_CLEAR \
+  --decider llm_current \
+  --seed seed_0001 \
+  --repeat-index 1
+```
+
+**Windows (PowerShell)**
+
 ```powershell
 node .\scripts\run_benchmark.js `
   --benchmark-dir .\benchmarks\B3_HANDOFF_UNTIL_CLEAR `
@@ -181,6 +298,16 @@ node .\scripts\run_benchmark.js `
   --seed seed_0001 `
   --repeat-index 1
 ```
+
+### 라이브 관찰 (선택)
+
+벤치마크 도중 옆 터미널에서 진행 상황과 마지막 결정 이유를 실시간으로 볼 수 있습니다. 명령은 OS 동일합니다.
+
+```bash
+node scripts/spiremind_tui.js
+```
+
+자세한 옵션과 키 바인딩은 [관찰 도구](./docs/observability.md)를 참고하세요.
 
 ## 벤치마크 설계 방향
 
@@ -221,6 +348,7 @@ handoff는 자유 감상문이 아니라 다음 런에 쓸 수 있는 구조화�
 - `local-http`: OpenAI 호환 `chat/completions` 엔드포인트
 
 로컬 HTTP 예시는 [local_http_example.json](./benchmarks/B2_HANDOFF_N_RUNS/deciders/local_http_example.json)에 있습니다.
+Claude CLI는 `command` backend로 연결하며, 각 벤치마크의 `--decider claude_local`을 사용합니다. 자세한 내용은 [Claude CLI 판단기](./docs/claude_decider.md)를 참고하세요.
 
 ## 주요 문서
 
@@ -231,14 +359,16 @@ handoff는 자유 감상문이 아니라 다음 런에 쓸 수 있는 구조화�
 - [브리지 구조](./docs/bridge_architecture.md)
 - [의사결정 루프](./docs/decision_loop.md)
 - [Codex 판단기](./docs/codex_decider.md)
+- [Claude CLI 판단기](./docs/claude_decider.md)
 - [런 메모리와 로그](./docs/run_memory_logging.md)
+- [관찰 도구: 라이브 TUI와 추론 캡처](./docs/observability.md)
 - [게임 실행 가이드](./docs/game_launch_guide.md)
 - [세션 handoff](./docs/session_handoff.md)
 
 ## 개발 원칙
 
 - 게임 상태는 가능한 한 구조화된 JSON으로 기록합니다.
-- LLM 입력과 출력은 모두 재현 가능한 로그로 남깁니다.
+- LLM 입력과 출력은 모두 재현 가능한 로그로 남깁니다. 원본 프롬프트와 raw 응답은 `<runLogDir>/logs/reasoning.jsonl`에 보존되며(`logs/` 폴더는 `.gitignore` 처리됨), `SPIREMIND_DISABLE_REASONING_LOG=1`로 끌 수 있습니다. 진행 중인 런은 `node scripts/spiremind_tui.js`로 실시간 관찰합니다(자세한 내용은 [관찰 도구](./docs/observability.md)).
 - 실행 실패와 전략 실패를 분리해서 해석합니다.
 - 같은 시드와 같은 설정에서는 결과 비교가 가능해야 합니다.
 - 벤치마크는 “잘했는가”보다 먼저 “왜 그렇게 판단했는가”를 드러내야 합니다.
