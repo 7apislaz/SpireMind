@@ -8,6 +8,7 @@ logs/
 # 로컬 사용자 설정
 *.Local.props
 *.local.json
+.dotnet-cli-home/
 
 # STS2/Godot 원본 파일과 로컬 모드 산출물
 *.pck
@@ -17,3 +18,14 @@ logs/
 
 # Local reference mod dumps
 sts2AITeammate-default-366-1-2-5-1776564401/
+
+# AI
+.claude
+.claude/
+.claude.json
+.claude.local.json
+CLAUDE.local.md
+.anthropic/
+.codex/
+.cursor/
+.aider*
