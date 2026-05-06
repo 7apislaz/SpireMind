@@ -266,6 +266,22 @@ LLM 컨텍스트만 기억으로 쓰면 쉽게 사라진다. 따라서 전투 �
 }
 ```
 
+## Reasoning Log
+
+`<runLogDir>/logs/reasoning.jsonl`은 LLM 호출의 원본 입출력을 보존하는 부가 로그다(폴더는 첫 결정 시 자동 생성, `.gitignore`에 포함). `decisions.jsonl`이 정규화된 결정과 실행 결과를 기록한다면, `reasoning.jsonl`은 그 정규화 *이전*의 raw 텍스트를 그대로 남긴다. 디버깅과 사후 재현에 쓴다.
+
+각 결정마다 다음 키를 한 줄에 기록한다.
+
+- `decided_at`, `decision_ms` — 시작 시각과 총 소요 시간
+- `state_version`, `state_id`, `phase` — 입력 스냅샷 식별자
+- `decider_type`, `command`, `command_args`, `model` — 어떤 디사이더를 어떻게 호출했는지
+- `prompt` — LLM에 보낸 완전한 프롬프트 텍스트
+- `response_raw` — 디사이더 stdout 원문
+- `response_stderr` — 디사이더 stderr 원문
+- `exit_code`, `selected_action_id`, `truncated`, `error`
+
+각 필드는 256KB로 잘리며, 잘림이 발생하면 `truncated: true`가 설정된다. `SPIREMIND_DISABLE_REASONING_LOG=1`이면 파일을 만들지 않는다. 자세한 사용법은 [관찰 도구](./observability.md)를 참고한다.
+
 ## Decisions Log
 
 `decisions.jsonl`은 판단기와 브리지 사이의 계약을 검증하기 위한 기록이다.
