@@ -2,6 +2,7 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const readline = require("readline/promises");
 const { stdin: input, stdout: output } = require("process");
@@ -87,22 +88,99 @@ function firstExistingPath(candidates) {
   return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || candidates[0] || "";
 }
 
+function macSteamCommonDir() {
+  return path.join(os.homedir(), "Library", "Application Support", "Steam", "steamapps", "common");
+}
+
+function defaultInstallPath() {
+  if (process.platform === "darwin") {
+    return firstExistingPath([
+      path.join(macSteamCommonDir(), "Slay the Spire 2"),
+      path.join(macSteamCommonDir(), "SlayTheSpire2")
+    ]);
+  }
+
+  return "";
+}
+
+function appendMacAppCandidates(candidates, installPath, names) {
+  for (const name of names) {
+    const appPath = path.join(installPath, name);
+    candidates.push(appPath);
+    candidates.push(path.join(appPath, "Contents", "MacOS", "Slay the Spire 2"));
+    candidates.push(path.join(appPath, "Contents", "MacOS", "SlayTheSpire2"));
+    candidates.push(path.join(appPath, "Contents", "MacOS", "STS2"));
+  }
+}
+
+function macResourceRoots(installPath) {
+  const roots = [installPath];
+  for (const appName of ["Slay the Spire 2.app", "SlayTheSpire2.app", "STS2.app"]) {
+    roots.push(path.join(installPath, appName, "Contents", "Resources"));
+  }
+  return roots;
+}
+
+function gameDataDirNames() {
+  if (process.platform === "darwin") {
+    return [
+      "data_sts2_macos_universal",
+      "data_sts2_macos_arm64",
+      "data_sts2_macos_x86_64",
+      "data_sts2_macos",
+      "data_sts2_osx",
+      "data",
+      "data_sts2_windows_x86_64",
+      "data_sts2_windows"
+    ];
+  }
+
+  return [
+    "data_sts2_windows_x86_64",
+    "data_sts2_windows",
+    "data_sts2_macos_universal",
+    "data_sts2_macos_arm64",
+    "data_sts2_macos_x86_64",
+    "data_sts2_macos",
+    "data_sts2_osx",
+    "data"
+  ];
+}
+
 function inferExePath(installPath) {
   const trimmed = normalizePathText(installPath);
   if (!trimmed) {
     return "";
   }
 
-  return firstExistingPath([
+  const candidates = [];
+  if (process.platform === "darwin") {
+    appendMacAppCandidates(candidates, trimmed, ["Slay the Spire 2.app", "SlayTheSpire2.app", "STS2.app"]);
+  }
+  candidates.push(
     path.join(trimmed, "SlayTheSpire2.exe"),
     path.join(trimmed, "Slay the Spire 2.exe"),
     path.join(trimmed, "STS2.exe")
-  ]);
+  );
+  return firstExistingPath(candidates);
 }
 
 function inferModsDir(installPath) {
   const trimmed = normalizePathText(installPath);
-  return trimmed ? path.join(trimmed, "mods") : "";
+  if (!trimmed) {
+    return "";
+  }
+
+  if (process.platform === "darwin") {
+    return firstExistingPath([
+      path.join(trimmed, "Slay the Spire 2.app", "Contents", "MacOS", "mods"),
+      path.join(trimmed, "SlayTheSpire2.app", "Contents", "MacOS", "mods"),
+      path.join(trimmed, "STS2.app", "Contents", "MacOS", "mods"),
+      path.join(trimmed, "mods")
+    ]);
+  }
+
+  return path.join(trimmed, "mods");
 }
 
 function inferAssemblyPath(installPath) {
@@ -111,14 +189,19 @@ function inferAssemblyPath(installPath) {
     return "";
   }
 
-  return firstExistingPath([
-    path.join(trimmed, "data_sts2_windows_x86_64", "sts2.dll"),
-    path.join(trimmed, "data_sts2_windows", "sts2.dll"),
-    path.join(trimmed, "data", "sts2.dll"),
+  const candidates = [];
+  for (const root of macResourceRoots(trimmed)) {
+    for (const dataDirName of gameDataDirNames()) {
+      candidates.push(path.join(root, dataDirName, "sts2.dll"));
+    }
+    candidates.push(path.join(root, "sts2.dll"));
+  }
+  candidates.push(
     path.join(trimmed, "SlayTheSpire2_Data", "Managed", "sts2.dll"),
     path.join(trimmed, "Slay the Spire 2_Data", "Managed", "sts2.dll"),
     path.join(trimmed, "sts2.dll")
-  ]);
+  );
+  return firstExistingPath(candidates);
 }
 
 function inferGameDataPath(installPath) {
@@ -127,11 +210,13 @@ function inferGameDataPath(installPath) {
     return "";
   }
 
-  return firstExistingPath([
-    path.join(trimmed, "data_sts2_windows_x86_64"),
-    path.join(trimmed, "data_sts2_windows"),
-    path.join(trimmed, "data")
-  ]);
+  const candidates = [];
+  for (const root of macResourceRoots(trimmed)) {
+    for (const dataDirName of gameDataDirNames()) {
+      candidates.push(path.join(root, dataDirName));
+    }
+  }
+  return firstExistingPath(candidates);
 }
 
 function xmlEscape(value) {
@@ -326,7 +411,7 @@ async function runSetup(options) {
   const rl = pipedAsk ? null : readline.createInterface({ input, output });
   const ask = pipedAsk || ((label, defaultValue) => askText(rl, label, defaultValue));
   try {
-    const installPath = await ask("STS2 설치 폴더", existingSts2.install_path || "");
+    const installPath = await ask("STS2 설치 폴더", existingSts2.install_path || defaultInstallPath());
     const exePath = await ask("STS2 실행 파일", existingSts2.exe_path || inferExePath(installPath));
     const modsDir = await ask("STS2 mods 폴더", existingSts2.mods_dir || inferModsDir(installPath));
     const assemblyPath = await ask("STS2 assembly sts2.dll", existingSts2.assembly_path || inferAssemblyPath(installPath));
@@ -363,7 +448,8 @@ async function runSetup(options) {
     process.stdout.write(`빌드 설정 생성 완료: ${options.localPropsPath}\n\n`);
     const overall = printChecks(checkSetup(options));
     if (overall === "PASS") {
-      process.stdout.write("\n다음 단계: .\\scripts\\build_mod.ps1\n");
+      const nextBuild = process.platform === "darwin" ? "./scripts/build_mod.sh" : ".\\scripts\\build_mod.ps1";
+      process.stdout.write(`\n다음 단계: ${nextBuild}\n`);
     } else {
       process.stdout.write("\n위 경고와 실패 항목을 먼저 확인한 뒤 빌드하세요.\n");
     }
@@ -395,6 +481,12 @@ function runSelfTest() {
     || !localProps.includes("<Sts2GameDataPath>")
     || !localProps.includes("<Sts2ModsDir>")) {
     throw new Error("setup config self-test failed");
+  }
+  const macInstallPath = path.join(os.homedir(), "Library", "Application Support", "Steam", "steamapps", "common", "Slay the Spire 2");
+  if (!inferExePath(macInstallPath).includes(".app")
+    || !inferAssemblyPath(macInstallPath).includes("sts2.dll")
+    || !inferGameDataPath(macInstallPath).includes("data_sts2")) {
+    throw new Error("macOS path inference self-test failed");
   }
   process.stdout.write(`${JSON.stringify({ status: "self_test_passed" }, null, 2)}\n`);
 }

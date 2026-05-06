@@ -96,6 +96,14 @@ function getAppDataRoot() {
     return process.env.APPDATA;
   }
 
+  if (process.platform === "darwin") {
+    return path.join(os.homedir(), "Library", "Application Support");
+  }
+
+  if (process.platform !== "win32") {
+    return process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  }
+
   return path.join(os.homedir(), "AppData", "Roaming");
 }
 
@@ -1957,4 +1965,3 @@ process.on("SIGTERM", () => {
 
   process.exit(0);
 });
-
