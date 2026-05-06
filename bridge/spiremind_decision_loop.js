@@ -361,6 +361,92 @@ function appendJsonLine(filePath, value) {
   fs.appendFileSync(filePath, `${JSON.stringify(value)}\n`, "utf8");
 }
 
+const REASONING_FIELD_LIMIT = 256 * 1024;
+
+function extractModelFromArgs(args) {
+  if (!Array.isArray(args)) {
+    return null;
+  }
+
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (token === "--model" && index + 1 < args.length) {
+      return args[index + 1];
+    }
+    if (typeof token === "string" && token.startsWith("--model=")) {
+      return token.slice("--model=".length);
+    }
+  }
+
+  return null;
+}
+
+function truncateForReasoning(value) {
+  if (typeof value !== "string") {
+    return { value: "", truncated: false };
+  }
+
+  if (value.length <= REASONING_FIELD_LIMIT) {
+    return { value, truncated: false };
+  }
+
+  return { value: value.slice(0, REASONING_FIELD_LIMIT), truncated: true };
+}
+
+function captureReasoningRecord(input) {
+  const runLogDir = input && input.options && input.options.resolvedRunLogDir;
+  if (!runLogDir) {
+    return;
+  }
+  if (process.env.SPIREMIND_DISABLE_REASONING_LOG === "1") {
+    return;
+  }
+
+  const promptInfo = truncateForReasoning(input.prompt);
+  const responseInfo = truncateForReasoning(input.stdout);
+  const stderrInfo = truncateForReasoning(input.stderr);
+  const truncated = promptInfo.truncated || responseInfo.truncated || stderrInfo.truncated;
+
+  const snapshot = input.snapshot || {};
+  const innerState = isPlainObject(snapshot.state) ? snapshot.state : null;
+  const parsed = isPlainObject(input.parsed) ? input.parsed : null;
+
+  const record = {
+    decided_at: input.decidedAt,
+    decision_ms: typeof input.startMs === "number" ? Date.now() - input.startMs : null,
+    play_session_id: input.options.playSessionId || null,
+    state_version: typeof snapshot.state_version === "number" ? snapshot.state_version : null,
+    state_id: typeof snapshot.state_id === "string" ? snapshot.state_id : null,
+    phase: innerState && typeof innerState.phase === "string" ? innerState.phase : null,
+    decider_type: input.options.mode || null,
+    command: input.options.command || null,
+    command_args: Array.isArray(input.options.commandArgs)
+      ? input.options.commandArgs.slice()
+      : [],
+    model: extractModelFromArgs(input.options.commandArgs),
+    prompt: promptInfo.value,
+    response_raw: responseInfo.value,
+    response_stderr: stderrInfo.value,
+    exit_code: typeof input.exitCode === "number" ? input.exitCode : null,
+    selected_action_id: parsed && typeof parsed.selected_action_id === "string"
+      ? parsed.selected_action_id
+      : null,
+    truncated
+  };
+
+  if (input.error) {
+    record.error = String(input.error.message || input.error);
+  }
+
+  try {
+    const logsDir = path.join(runLogDir, "logs");
+    fs.mkdirSync(logsDir, { recursive: true });
+    appendJsonLine(path.join(logsDir, "reasoning.jsonl"), record);
+  } catch (writeError) {
+    process.stderr.write(`reasoning.jsonl 기록 실패: ${writeError.message || writeError}\n`);
+  }
+}
+
 function readJsonLines(filePath) {
   if (!fs.existsSync(filePath)) {
     return [];
@@ -2115,6 +2201,9 @@ function runCommandDecision(options, snapshot) {
   }
 
   const prompt = buildCommandPrompt(options, snapshot);
+  const startMs = Date.now();
+  const decidedAt = new Date(startMs).toISOString();
+
   return new Promise((resolve, reject) => {
     const child = spawn(options.command, options.commandArgs, {
       stdio: ["pipe", "pipe", "pipe"],
@@ -2123,9 +2212,32 @@ function runCommandDecision(options, snapshot) {
 
     let stdout = "";
     let stderr = "";
+    let recorded = false;
+
+    function recordOnce(extra) {
+      if (recorded) {
+        return;
+      }
+      recorded = true;
+      captureReasoningRecord({
+        options,
+        snapshot,
+        prompt,
+        decidedAt,
+        startMs,
+        stdout,
+        stderr,
+        exitCode: extra.exitCode,
+        error: extra.error,
+        parsed: extra.parsed
+      });
+    }
+
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`의사결정 명령이 ${options.timeoutMs}ms 안에 끝나지 않았습니다.`));
+      const timeoutError = new Error(`의사결정 명령이 ${options.timeoutMs}ms 안에 끝나지 않았습니다.`);
+      recordOnce({ exitCode: null, error: timeoutError, parsed: null });
+      reject(timeoutError);
     }, options.timeoutMs);
 
     child.stdout.setEncoding("utf8");
@@ -2138,21 +2250,27 @@ function runCommandDecision(options, snapshot) {
     });
     child.on("error", (error) => {
       clearTimeout(timer);
+      recordOnce({ exitCode: null, error, parsed: null });
       reject(error);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code !== 0) {
-        reject(new Error(`의사결정 명령 실패: exit=${code}, stderr=${stderr.trim()}`));
+        const exitError = new Error(`의사결정 명령 실패: exit=${code}, stderr=${stderr.trim()}`);
+        recordOnce({ exitCode: code, error: exitError, parsed: null });
+        reject(exitError);
         return;
       }
 
       const parsed = safeJsonParse(stdout.trim());
       if (!isPlainObject(parsed)) {
-        reject(new Error(`의사결정 명령 출력이 JSON 객체가 아닙니다: ${stdout}`));
+        const parseError = new Error(`의사결정 명령 출력이 JSON 객체가 아닙니다: ${stdout}`);
+        recordOnce({ exitCode: code, error: parseError, parsed: null });
+        reject(parseError);
         return;
       }
 
+      recordOnce({ exitCode: code, error: null, parsed });
       resolve(parsed);
     });
 
